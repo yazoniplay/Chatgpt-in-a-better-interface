@@ -5,7 +5,7 @@ A cross-platform AI workspace with a redesigned interface for web and Android.
 > Better targets feature parity where official APIs, account permissions, and third-party integrations allow it. It cannot access private ChatGPT conversations, internal ChatGPT systems, or every proprietary feature by default.
 
 ## Implemented
-- Responsive desktop and mobile web workspace.
+- Responsive desktop and mobile web workspace, with installable PWA metadata and offline shell fallback for Android browsers.
 - Local conversation history: create, open, delete, pin, search, export, and import.
 - Streaming AI chat through the OpenAI Responses API when a server-side key is configured.
 - Model selector for the current supported model adapter.
@@ -24,6 +24,10 @@ npm run dev
 Open http://localhost:3000.
 
 Set `OPENAI_API_KEY` in the server environment to enable AI responses. Never use a `NEXT_PUBLIC_` prefix or commit the key. OpenAI API usage is billed separately from a ChatGPT subscription. Sign in with ChatGPT and ChatGPT plan usage are not implemented in this initial release.
+
+### Install on Android
+
+Open the deployed site in Chrome on Android, open the browser menu, and choose **Install app** or **Add to Home screen**. This creates an app-like home-screen experience. A native Play Store package and Capacitor project are not generated yet.
 
 ## Roadmap
 - Official ChatGPT sign-in / eligible plan usage investigation.
