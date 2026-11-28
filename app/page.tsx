@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, KeyboardEvent, ChangeEvent } from "react";
-import { Activity, Archive, ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, Copy, Download, FileText, FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Zap } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ChangeEvent } from "react";
+import { Activity, ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, Copy, Download, FileText, FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Zap } from "lucide-react";
 
 type Message = { id: string; role: "user" | "assistant"; content: string };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number; pinned?: boolean };
