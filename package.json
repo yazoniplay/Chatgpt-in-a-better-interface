@@ -4,23 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run build:siwc && next build && npm run build:desktop",
+    "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
-    "build:siwc": "tsc -p vendor/siwc-local/tsconfig.json",
-    "build:desktop": "npm run typecheck:desktop && esbuild desktop/main.ts --bundle --platform=node --format=cjs --external:electron --outfile=desktop-dist/main.cjs && esbuild desktop/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=desktop-dist/preload.cjs",
-    "desktop": "npm run build && electron desktop-dist/main.cjs",
-    "typecheck:desktop": "tsc -p desktop/tsconfig.json"
+    "lint": "eslint ."
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
     "next": "^16.0.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "@siwc/local": "0.1.0",
-    "jose": "^6.1.0",
-    "openai": "^7.21.0",
-    "proper-lockfile": "^4.1.2"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -28,12 +20,6 @@
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.0.0",
-    "typescript": "^5.9.0",
-    "electron": "^42.0.0",
-    "esbuild": "^0.28.0",
-    "@types/proper-lockfile": "^4.1.4"
-  },
-  "workspaces": [
-    "vendor/siwc-local"
-  ]
+    "typescript": "^5.9.0"
+  }
 }
