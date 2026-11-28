@@ -1,138 +1,121 @@
 "use client";
 
-import { useState } from "react";
-import {
-  AudioLines, BookOpen, ChevronDown, Code2, Compass, FileText,
-  FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, MoreHorizontal,
-  PanelLeftClose, Plus, Search, Settings2, Sparkles, ArrowUp,
-} from "lucide-react";
+import { useEffect, useRef, useState, KeyboardEvent, ChangeEvent } from "react";
+import { Activity, Archive, ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, Copy, Download, FileText, FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Zap } from "lucide-react";
 
-const recentChats = [
-  "Building my AI application",
-  "Nour 1 phone development",
-  "Swedish geography revision",
-  "Vitreous browser settings",
-];
-
-const suggestions = [
-  { icon: Code2, title: "Write and debug code", text: "Build something, investigate a bug, or review code." },
-  { icon: Globe2, title: "Research a topic", text: "Explore a subject and organize what matters." },
-  { icon: FileText, title: "Work with documents", text: "Summarize, compare, and extract information." },
-  { icon: ImagePlus, title: "Understand an image", text: "Ask questions about an image or visual idea." },
-];
+type Message = { id: string; role: "user" | "assistant"; content: string };
+type Chat = { id: string; title: string; messages: Message[]; updatedAt: number; pinned?: boolean };
+const KEY = "better.chats.v1";
+const modelOptions = ["gpt-4.1-mini", "gpt-4.1", "gpt-4o", "o4-mini"];
+const uid = () => crypto.randomUUID();
+const titleFor = (s: string) => s.trim().slice(0, 42) || "New conversation";
 
 export default function Home() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [activeId, setActiveId] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [model, setModel] = useState("gpt-4.1-mini");
+  const [view, setView] = useState("Chats");
+  const [search, setSearch] = useState("");
+  const [sidebar, setSidebar] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [configured, setConfigured] = useState(false);
   const [toast, setToast] = useState("");
-  const [activeNav, setActiveNav] = useState("Chats");
+  const [attachment, setAttachment] = useState("");
+  const [copied, setCopied] = useState("");
+  const bottom = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const active = chats.find(c => c.id === activeId);
 
-  function notify(message: string) {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 2600);
+  useEffect(() => {
+    try { const saved = localStorage.getItem(KEY); if (saved) setChats(JSON.parse(saved)); } catch { setToast("Could not load saved conversations."); }
+    fetch("/api/chat").then(r => r.json()).then(d => setConfigured(Boolean(d.configured))).catch(() => setConfigured(false));
+  }, []);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(chats)); } catch { setToast("Browser storage is full. Export and remove older chats."); } }, [chats]);
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [activeId, chats]);
+  useEffect(() => { const fn = (e: Event) => { const msg = (e as CustomEvent<string>).detail; setToast(msg); window.setTimeout(() => setToast(""), 2600); }; window.addEventListener("better-toast", fn); return () => window.removeEventListener("better-toast", fn); }, []);
+
+  const ordered = chats.filter(c => !search || c.title.toLowerCase().includes(search.toLowerCase()) || c.messages.some(m => m.content.toLowerCase().includes(search.toLowerCase()))).sort((a,b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || b.updatedAt-a.updatedAt);
+  function notify(s: string) { setToast(s); window.setTimeout(() => setToast(""), 2600); }
+  function patch(id: string, fn: (c: Chat) => Chat) { setChats(old => old.map(c => c.id === id ? fn(c) : c)); }
+  function newChat() { setActiveId(""); setPrompt(""); setAttachment(""); setView("Chats"); setSidebar(false); }
+  function exportChats() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, chats }, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = "better-chats.json"; a.click(); URL.revokeObjectURL(url);
   }
-
-  function startNewChat() {
-    setPrompt("");
-    setActiveNav("Chats");
-    setSidebarOpen(false);
-    notify("New conversation ready. AI connection is the next milestone.");
+  async function importChats(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; if (!f) return;
+    try { const data = JSON.parse(await f.text()); const list = Array.isArray(data) ? data : data.chats; if (!Array.isArray(list)) throw Error(); setChats(old => [...list, ...old.filter(c => !list.some((x: Chat) => x.id === c.id))]); notify("Conversations imported."); } catch { notify("Invalid Better export file."); }
+    e.target.value = "";
   }
-
-  function sendMessage() {
-    if (!prompt.trim()) return;
-    notify("The chat interface is ready; the AI engine has not been connected yet.");
+  async function attach(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []).filter(f => f.type.startsWith("text/") || /\.(txt|md|json|csv|ts|tsx|js|jsx|py|html|css|yml|yaml)$/i.test(f.name));
+    if (!files.length) { notify("This release supports text and code files. PDF and image support is planned."); return; }
+    const parts = await Promise.all(files.map(async f => "File: " + f.name + "\n" + (await f.text()).slice(0, 40000)));
+    setAttachment(parts.join("\n\n")); notify(files.length + " file(s) attached."); e.target.value = "";
   }
+  async function send() {
+    const text = prompt.trim(); if ((!text && !attachment) || busy) return;
+    const id = activeId || uid(); const msg: Message = { id: uid(), role: "user", content: text + (attachment ? "\n\n[Attached files]\n" + attachment : "") };
+    const assistant: Message = { id: uid(), role: "assistant", content: "" };
+    const existing = chats.find(c => c.id === id);
+    if (!existing) { setChats(old => [{ id, title: titleFor(text || "Attached files"), messages: [msg, assistant], updatedAt: Date.now() }, ...old]); setActiveId(id); }
+    else patch(id, c => ({ ...c, messages: [...c.messages, msg, assistant], updatedAt: Date.now() }));
+    setPrompt(""); setAttachment(""); setBusy(true);
+    try {
+      const history = [...(existing?.messages || []), msg].map(m => ({ role: m.role, content: m.content }));
+      const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, messages: history }) });
+      if (!res.ok || !res.body) { const d = await res.json().catch(() => ({})); throw Error(d.error || "Provider request failed."); }
+      const reader = res.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let answer = "";
+      while (true) {
+        const part = await reader.read(); if (part.done) break;
+        buffer += decoder.decode(part.value, { stream: true });
+        const lines = buffer.split("\n"); buffer = lines.pop() || "";
+        for (const line of lines) if (line.startsWith("data: ")) {
+          const raw = line.slice(6).trim(); if (!raw || raw === "[DONE]") continue;
+          const event = JSON.parse(raw);
+          if (event.type === "response.output_text.delta") { answer += event.delta; patch(id, c => ({ ...c, messages: c.messages.map(m => m.id === assistant.id ? { ...m, content: answer } : m), updatedAt: Date.now() })); }
+          if (event.type === "error") throw Error(event.error?.message || "AI response failed.");
+        }
+      }
+      if (!answer) patch(id, c => ({ ...c, messages: c.messages.filter(m => m.id !== assistant.id) }));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Unknown error";
+      patch(id, c => ({ ...c, messages: c.messages.map(m => m.id === assistant.id ? { ...m, content: "Connection error: " + reason } : m) }));
+    } finally { setBusy(false); }
+  }
+  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }
+  async function copy(s: Message) { await navigator.clipboard.writeText(s.content); setCopied(s.id); window.setTimeout(() => setCopied(""), 1200); }
 
-  return (
-    <div className="app-shell">
-      {sidebarOpen && <button aria-label="Close navigation" onClick={() => setSidebarOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 19, border: 0, background: "rgba(0,0,0,.48)" }} />}
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="brand-row">
-          <div className="brand"><span className="brand-mark"><Sparkles size={16} /></span>better<span style={{ color: "var(--accent)" }}>.</span></div>
-          <button className="icon-button" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}><PanelLeftClose size={17} /></button>
-        </div>
-        <button className="new-chat" onClick={startNewChat}><Plus size={16} /> New chat</button>
-
-        <div className="sidebar-section">
-          <div className="nav-list">
-            {[
-              { label: "Chats", icon: MessageSquare },
-              { label: "Search", icon: Search },
-              { label: "Projects", icon: FolderKanban },
-              { label: "Explore tools", icon: Compass },
-            ].map(({ label, icon: Icon }) => (
-              <button key={label} className={`nav-button ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); setSidebarOpen(false); if (label !== "Chats") notify(`${label} will be added in a later milestone.`); }}>
-                <Icon size={16} strokeWidth={1.8} /> {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="section-label">Recent</div>
-          <div className="nav-list">
-            {recentChats.map((chat) => <button key={chat} className="chat-link" onClick={() => notify("Conversation history is not connected yet.")}>{chat}</button>)}
-          </div>
-        </div>
-
-        <div className="sidebar-spacer" />
-        <div className="nav-list" style={{ marginBottom: 9 }}>
-          <button className="nav-button" onClick={() => notify("Settings are coming in a later milestone.")}><Settings2 size={16} /> Settings</button>
-          <button className="nav-button" onClick={() => notify("Help centre is coming soon.")}><BookOpen size={16} /> Help</button>
-        </div>
-        <button className="profile-button" onClick={() => notify("Account connection is not configured yet.")}>
-          <span className="avatar">Y</span>
-          <span className="profile-meta"><span className="profile-name">Your workspace</span><span className="profile-plan">Account not connected</span></span>
-          <MoreHorizontal size={17} color="var(--muted)" />
-        </button>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Menu size={19} /></button>
-            <span className="workspace-label">Workspace</span>
-            <button className="model-button" onClick={() => notify("Model selection will appear after the AI connection is implemented.")}>
-              <span className="status-dot" /> Model selection <ChevronDown size={14} />
-            </button>
-          </div>
-          <div className="topbar-right">
-            <button className="icon-button" aria-label="More options" onClick={() => notify("More workspace options coming soon.")}><MoreHorizontal size={19} /></button>
-          </div>
-        </header>
-
-        <section className="content">
-          <div className="welcome">
-            <div className="eyebrow"><Sparkles size={14} /> A clearer space to think</div>
-            <h1 className="headline">Good to have you here.<br /><span>What are we working on?</span></h1>
-            <p className="subheadline">One workspace for ideas, research, code, and everything in between.</p>
-
-            <div className="composer">
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Message Better..." aria-label="Write a message" />
-              <div className="composer-bottom">
-                <div className="composer-tools">
-                  <button className="tool-button" onClick={() => notify("File attachments are not connected yet.")}><Plus size={16} /><span>Attach</span></button>
-                  <button className="tool-button" onClick={() => notify("Tool integrations are coming in a later milestone.")}><Sparkles size={15} /><span>Tools</span></button>
-                  <button className="tool-button" onClick={() => notify("Voice input is coming in a later milestone.")}><AudioLines size={16} /><span>Voice</span></button>
-                </div>
-                <button className="send-button" aria-label="Send message" disabled={!prompt.trim()} onClick={sendMessage}><ArrowUp size={18} /></button>
-              </div>
-            </div>
-
-            <div className="suggestion-grid">
-              {suggestions.map(({ icon: Icon, title, text }) => (
-                <button className="suggestion" key={title} onClick={() => setPrompt(title + ": ")}>
-                  <Icon size={17} />
-                  <span><strong>{title}</strong><span>{text}</span></span>
-                </button>
-              ))}
-            </div>
-            <p className="disclaimer">Early preview · AI, accounts, history, and integrations are not connected yet.</p>
-          </div>
-        </section>
-      </main>
-      {toast && <div role="status" className="toast">{toast}</div>}
-    </div>
-  );
+  return <div className="app-shell">
+    {sidebar && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setSidebar(false)} />}
+    <aside className={sidebar ? "sidebar open" : "sidebar"}>
+      <div className="brand-row"><div className="brand"><span className="brand-mark"><Sparkles size={16}/></span>better<span className="brand-period">.</span></div><button className="icon-button mobile-close" onClick={() => setSidebar(false)}><X size={17}/></button></div>
+      <button className="new-chat" onClick={newChat}><Plus size={16}/> New chat</button>
+      <div className="sidebar-section nav-list">
+        {[[MessageSquare,"Chats"],[Search,"Search"],[FolderKanban,"Projects"],[Compass,"Explore tools"]].map(([Icon,label]: any) => <button key={label} className={view === label ? "nav-button active" : "nav-button"} onClick={() => { setView(label); setSidebar(false); }}><Icon size={16}/>{label}</button>)}
+      </div>
+      <div className="sidebar-section">
+        <div className="section-heading"><span className="section-label">Recent chats</span><button className="tiny-icon" onClick={exportChats} title="Export chats"><Download size={13}/></button></div>
+        <div className="nav-list">{ordered.slice(0,30).map(c => <div className="chat-row" key={c.id}><button className="chat-link" onClick={() => { setActiveId(c.id); setView("Chats"); setSidebar(false); }}>{c.pinned ? "◆ " : ""}{c.title}</button><button className="chat-more" title="Delete chat" onClick={() => { setChats(old => old.filter(x => x.id !== c.id)); if (activeId === c.id) setActiveId(""); }}><Trash2 size={13}/></button></div>)}</div>
+      </div>
+      <div className="sidebar-spacer"/>
+      <div className="nav-list sidebar-bottom">
+        <button className="nav-button" onClick={() => { setView("Settings"); setSidebar(false); }}><Settings2 size={16}/>Settings</button>
+        <button className="nav-button" onClick={() => notify("Help documentation is coming soon.")}><BookOpen size={16}/>Help</button>
+      </div>
+      <div className="profile-button"><span className="avatar">B</span><span className="profile-meta"><span className="profile-name">Better workspace</span><span className="profile-plan">{configured ? "AI provider configured" : "Provider not configured"}</span></span></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setSidebar(true)}><Menu size={19}/></button><span className="workspace-label">{view === "Chats" ? "Workspace" : view}</span>{view === "Chats" && <div className="model-wrap"><select value={model} onChange={e => setModel(e.target.value)} aria-label="Model">{modelOptions.map(m => <option key={m}>{m}</option>)}</select><ChevronDown size={13}/></div>}</div><div className="topbar-right"><button className="icon-button" onClick={() => setView("Settings")}><Settings2 size={17}/></button></div></header>
+      {view === "Settings" ? <section className="page-panel"><div className="page-heading"><span className="eyebrow"><Settings2 size={14}/>Workspace</span><h1>Settings</h1><p>Manage your local workspace and provider configuration.</p></div>
+        <div className="settings-card"><div><strong>AI provider</strong><p>{configured ? "An OpenAI API key is configured on the server." : "No OpenAI API key detected. Add OPENAI_API_KEY to the server environment."}</p></div><span className={configured ? "state-pill good" : "state-pill"}>{configured ? "Configured" : "Not configured"}</span></div>
+        <div className="settings-card"><div><strong>Default model</strong><p>Choose the model used for new requests.</p></div><select className="settings-select" value={model} onChange={e => setModel(e.target.value)}>{modelOptions.map(m => <option key={m}>{m}</option>)}</select></div>
+        <div className="settings-card"><div><strong>Conversation data</strong><p>Stored in this browser only. Export it to back up or move it.</p></div><div className="settings-actions"><button className="secondary-button" onClick={exportChats}><Download size={14}/>Export</button><button className="secondary-button" onClick={() => fileInput.current?.click()}><Upload size={14}/>Import</button></div></div>
+        <div className="settings-card"><div><strong>ChatGPT account</strong><p>Sign-in and ChatGPT plan usage need a separate approved OAuth integration. This does not grant access to existing ChatGPT chats.</p></div><span className="state-pill">Not connected</span></div>
+        <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importChats}/>
+      </section> : view === "Search" ? <section className="page-panel"><div className="page-heading"><span className="eyebrow"><Search size={14}/>Find anything</span><h1>Search chats</h1><p>Search saved titles and message content.</p></div><div className="search-box"><Search size={17}/><input autoFocus value={search} onChange={e => setSearch(e.target.value)} placeholder="Search conversations…"/></div><div className="search-results">{ordered.map(c => <button className="result-row" key={c.id} onClick={() => { setActiveId(c.id); setView("Chats"); }}><MessageSquare size={16}/><span><strong>{c.title}</strong><small>{c.messages.length} messages</small></span></button>)}</div></section> : view === "Projects" || view === "Explore tools" ? <section className="page-panel"><div className="page-heading"><span className="eyebrow"><Compass size={14}/>Extend Better</span><h1>{view}</h1><p>{view === "Projects" ? "Project folders and shared project instructions are planned." : "Integrations will use permissioned providers and MCP servers."}</p></div><div className="tool-grid">{(view === "Projects" ? [[FolderKanban,"Project folders","Group chats, files, and project instructions."]] : [[Globe2,"Web search","Search and cite current information."],[Code2,"GitHub","Connect repositories and review code."],[FileText,"Documents","Read and analyze supported files."],[Activity,"Data analysis","Analyze datasets and create charts."],[ImagePlus,"Image tools","Image understanding and generation."],[AudioLines,"Voice","Speech input and audio conversations."]]).map(([Icon,title,desc]: any) => <div className="feature-card" key={title}><Icon size={20}/><strong>{title}</strong><span>{desc}</span><span className="state-pill">Not connected</span></div>)}</div></section> : active ? <section className="conversation-view"><div className="messages">{active.messages.map(m => <article className={"message " + m.role} key={m.id}><div className="message-avatar">{m.role === "user" ? "Y" : <Sparkles size={15}/>}</div><div className="message-body"><div className="message-author">{m.role === "user" ? "You" : "Better"}</div><div className="message-content">{m.content || (busy ? <span className="typing"><i/><i/><i/></span> : "")}</div>{m.content && <button className="copy-button" onClick={() => void copy(m)}>{copied === m.id ? <Check size={13}/> : <Copy size={13}/>} {copied === m.id ? "Copied" : "Copy"}</button>}</div></article>)}<div ref={bottom}/></div>
+        <div className="composer">{attachment && <div className="attachment-chip"><FileText size={14}/>Text files attached<button onClick={() => setAttachment("")}><X size={13}/></button></div>}<textarea rows={2} value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={onKey} placeholder="Message Better…"/><div className="composer-bottom"><div className="composer-tools"><button className="tool-button" onClick={() => document.getElementById("chat-files")?.click()}><Plus size={16}/><span>Attach</span></button><button className="tool-button" onClick={() => notify("Tool integrations are not connected yet.")}><Zap size={15}/><span>Tools</span></button><button className="tool-button" onClick={() => notify("Voice input is planned.")}><AudioLines size={16}/><span>Voice</span></button></div><button className="send-button" disabled={(!prompt.trim() && !attachment) || busy} onClick={() => void send()}>{busy ? "…" : <ArrowUp size={18}/>}</button></div></div><input id="chat-files" hidden type="file" multiple onChange={attach}/><p className="chat-footnote">Better can make mistakes. Verify important information.</p></section> : <section className="content"><div className="welcome"><div className="eyebrow"><Sparkles size={14}/>A clearer space to think</div><h1 className="headline">Good to have you here.<br/><span>What are we working on?</span></h1><p className="subheadline">One workspace for ideas, research, code, and everything in between.</p><div className="composer">{attachment && <div className="attachment-chip"><FileText size={14}/>Text files attached<button onClick={() => setAttachment("")}><X size={13}/></button></div>}<textarea rows={2} value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={onKey} placeholder="Message Better…"/><div className="composer-bottom"><div className="composer-tools"><button className="tool-button" onClick={() => document.getElementById("home-files")?.click()}><Plus size={16}/><span>Attach</span></button><button className="tool-button" onClick={() => notify("Tool integrations are not connected yet.")}><Zap size={15}/><span>Tools</span></button><button className="tool-button" onClick={() => notify("Voice input is planned.")}><AudioLines size={16}/><span>Voice</span></button></div><button className="send-button" disabled={(!prompt.trim() && !attachment) || busy} onClick={() => void send()}><ArrowUp size={18}/></button></div></div><input id="home-files" hidden type="file" multiple onChange={attach}/><div className="suggestion-grid">{[[Code2,"Write and debug code","Build something or investigate a bug."],[Globe2,"Research a topic","Explore a subject and organize what matters."],[FileText,"Work with documents","Summarize and extract key information."],[ImagePlus,"Understand an image","Image support is on the roadmap."]].map(([Icon,title,desc]: any) => <button className="suggestion" key={title} onClick={() => setPrompt(title + ": ")}><Icon size={17}/><span><strong>{title}</strong><span>{desc}</span></span></button>)}</div><p className="disclaimer">{configured ? "AI provider configured · Chats saved in this browser." : "Local chat history is ready · Configure an API key to enable AI replies."}</p></div></section>}
+    </main>{toast && <div role="status" className="toast">{toast}</div>}
+  </div>;
 }
