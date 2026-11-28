@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ChangeEvent } from "react";
-import { Activity, ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, Copy, Download, FileText, FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Zap } from "lucide-react";
+import { Activity, ArrowUp, AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, Copy, Download, FileText, FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, Pin, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Zap } from "lucide-react";
 
 type Message = { id: string; role: "user" | "assistant"; content: string };
 type Chat = { id: string; title: string; messages: Message[]; updatedAt: number; pinned?: boolean };
@@ -97,7 +97,7 @@ export default function Home() {
       </div>
       <div className="sidebar-section">
         <div className="section-heading"><span className="section-label">Recent chats</span><button className="tiny-icon" onClick={exportChats} title="Export chats"><Download size={13}/></button></div>
-        <div className="nav-list">{ordered.slice(0,30).map(c => <div className="chat-row" key={c.id}><button className="chat-link" onClick={() => { setActiveId(c.id); setView("Chats"); setSidebar(false); }}>{c.pinned ? "◆ " : ""}{c.title}</button><button className="chat-more" title="Delete chat" onClick={() => { setChats(old => old.filter(x => x.id !== c.id)); if (activeId === c.id) setActiveId(""); }}><Trash2 size={13}/></button></div>)}</div>
+        <div className="nav-list">{ordered.slice(0,30).map(c => <div className="chat-row" key={c.id}><button className="chat-link" onClick={() => { setActiveId(c.id); setView("Chats"); setSidebar(false); }}>{c.pinned ? "◆ " : ""}{c.title}</button><button className="chat-pin" title={c.pinned ? "Unpin chat" : "Pin chat"} onClick={() => patch(c.id, chat => ({ ...chat, pinned: !chat.pinned }))}><Pin size={12}/></button><button className="chat-more" title="Delete chat" onClick={() => { setChats(old => old.filter(x => x.id !== c.id)); if (activeId === c.id) setActiveId(""); }}><Trash2 size={13}/></button></div>)}</div>
       </div>
       <div className="sidebar-spacer"/>
       <div className="nav-list sidebar-bottom">
