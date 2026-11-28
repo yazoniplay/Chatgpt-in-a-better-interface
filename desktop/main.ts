@@ -75,6 +75,11 @@ app.whenReady().then(() => {
     const models = session.sharing ? await chatgpt.listModels().catch(() => []) : [];
     return { session, models };
   });
+  handle("enable-plan-usage", async () => {
+    const session = await chatgpt.signIn({ reconsent: true });
+    const models = session.sharing ? await chatgpt.listModels().catch(() => []) : [];
+    return { session, models };
+  });
   handle("disconnect", async () => {
     await chatgpt.disconnect();
     return state();
