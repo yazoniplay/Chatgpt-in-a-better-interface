@@ -7,6 +7,7 @@ const chatgpt = createChatGPT({
   appName: "Better",
   appId: "better",
   redirectPort: 0,
+  sendHostId: true,
   storageDir: join(app.getPath("userData"), "chatgpt"),
   credentialEncryption: {
     id: "better-electron-safe-storage-v1",
