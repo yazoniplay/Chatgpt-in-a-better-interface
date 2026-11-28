@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("betterDesktop", {
   getState: () => ipcRenderer.invoke("better:state"),
   signIn: () => ipcRenderer.invoke("better:sign-in"),
   disconnect: () => ipcRenderer.invoke("better:disconnect"),
+  enablePlanUsage: () => ipcRenderer.invoke("better:enable-plan-usage"),
   send: (payload: { model: string; messages: { role: "user" | "assistant"; content: string }[] }) => ipcRenderer.invoke("better:chat", payload),
   openUsage: () => ipcRenderer.invoke("better:open-usage"),
   onSession: (callback: (state: unknown) => void) => {
