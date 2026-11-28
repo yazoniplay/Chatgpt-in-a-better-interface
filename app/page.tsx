@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
-  AudioLines, BookOpen, Check, ChevronDown, Code2, Compass, FileText,
+  AudioLines, BookOpen, ChevronDown, Code2, Compass, FileText,
   FolderKanban, Globe2, ImagePlus, Menu, MessageSquare, MoreHorizontal,
-  PanelLeftClose, Plus, Search, Settings2, Sparkles, ArrowUp, X,
+  PanelLeftClose, Plus, Search, Settings2, Sparkles, ArrowUp,
 } from "lucide-react";
 
 const recentChats = [
