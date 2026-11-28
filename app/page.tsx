@@ -114,6 +114,30 @@ export default function Home() {
     const parts = await Promise.all(files.map(async f => "File: " + f.name + "\n" + (await f.text()).slice(0, 40000)));
     setAttachment(parts.join("\n\n")); notify(files.length + " file(s) attached."); e.target.value = "";
   }
+  async function connectChatGPT() {
+    const bridge = window.betterDesktop;
+    if (!bridge) { notify("Open Better in the local desktop app to connect ChatGPT."); return; }
+    try {
+      const value = session.status === "connected" ? await bridge.enablePlanUsage() : await bridge.signIn();
+      setSession(value.session);
+      setModels(value.models);
+      if (value.models.length) setModel(value.models[0].slug);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "ChatGPT sign-in failed.");
+    }
+  }
+  async function disconnectChatGPT() {
+    const bridge = window.betterDesktop;
+    if (!bridge) return;
+    try {
+      const value = await bridge.disconnect();
+      setSession(value.session);
+      setModels(value.models);
+      setModel("");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not disconnect ChatGPT.");
+    }
+  }
   async function send() {
     const text = prompt.trim(); if ((!text && !attachment) || busy) return;
     const id = activeId || uid(); const msg: Message = { id: uid(), role: "user", content: text + (attachment ? "\n\n[Attached files]\n" + attachment : "") };
@@ -162,7 +186,7 @@ export default function Home() {
       <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setSidebar(true)}><Menu size={19}/></button><span className="workspace-label">{view === "Chats" ? "Workspace" : view}</span>{view === "Chats" && <div className="model-wrap"><select value={model} onChange={e => setModel(e.target.value)} aria-label="Model" disabled={!models.length}>{models.map(m => <option key={m.slug} value={m.slug}>{m.displayName}</option>)}</select><ChevronDown size={13}/></div>}</div><div className="topbar-right"><button className="icon-button" onClick={() => setView("Settings")}><Settings2 size={17}/></button></div></header>
       {view === "Settings" ? <section className="page-panel"><div className="page-heading"><span className="eyebrow"><Settings2 size={14}/>Workspace</span><h1>Settings</h1><p>Manage your local workspace and provider configuration.</p></div>
         <div className="settings-card"><div><strong>ChatGPT account</strong><p>{!runtimeAvailable ? "Open Better in its local desktop app to connect your ChatGPT account. The browser-only version does not handle OAuth credentials." : session.sharing ? "Your ChatGPT account is connected and has granted plan usage to Better." : session.status === "connected" ? "Signed in, but ChatGPT plan usage has not been approved. Enable the separate plan permission to send messages." : "Use your existing ChatGPT account. No API key or separate API billing is required for eligible plan usage."}</p>{session.identity?.email && <p>Connected as {session.identity.email}</p>}</div><span className={session.sharing ? "state-pill good" : "state-pill"}>{session.sharing ? "Plan connected" : session.status === "connected" ? "Permission needed" : runtimeAvailable ? "Not connected" : "Desktop required"}</span></div>
-        <div className="settings-card"><div><strong>ChatGPT plan access</strong><p>Plan usage is authorized separately from sign-in. Better stores credentials locally using your operating system's secure credential storage.</p></div><div className="settings-actions">{runtimeAvailable && session.sharing ? <><button className="secondary-button" onClick={() => void window.betterDesktop?.openUsage()}>Manage usage</button><button className="secondary-button" onClick={() => void window.betterDesktop?.disconnect().then(v => { setSession(v.session); setModels(v.models); setModel(""); })}>Disconnect</button></> : <button className="secondary-button" disabled={!runtimeAvailable} onClick={() => void (session.status === "connected" ? window.betterDesktop?.enablePlanUsage() : window.betterDesktop?.signIn()).then(v => { if (!v) return; setSession(v.session); setModels(v.models); if (v.models.length) setModel(v.models[0].slug); }).catch(e => notify(e instanceof Error ? e.message : "ChatGPT sign-in failed."))}>{session.status === "connected" ? "Enable plan usage" : "Continue with ChatGPT"}</button>}</div></div>
+        <div className="settings-card"><div><strong>ChatGPT plan access</strong><p>Plan usage is authorized separately from sign-in. Better stores credentials locally using your operating system's secure credential storage.</p></div><div className="settings-actions">{runtimeAvailable && session.sharing ? <><button className="secondary-button" onClick={() => void window.betterDesktop?.openUsage()}>Manage usage</button><button className="secondary-button" onClick={() => void disconnectChatGPT()}>Disconnect</button></> : <button className="secondary-button" disabled={!runtimeAvailable} onClick={() => void connectChatGPT()}>{session.status === "connected" ? "Enable plan usage" : "Continue with ChatGPT"}</button>}</div></div>
         <div className="settings-card"><div><strong>Model</strong><p>Models are discovered from your connected ChatGPT account.</p></div><select className="settings-select" value={model} onChange={e => setModel(e.target.value)} disabled={!models.length}>{models.map(m => <option key={m.slug} value={m.slug}>{m.displayName}</option>)}</select></div>
         <div className="settings-card"><div><strong>Conversation data</strong><p>Stored in this browser only. Export it to back up or move it.</p></div><div className="settings-actions"><button className="secondary-button" onClick={exportChats}><Download size={14}/>Export</button><button className="secondary-button" onClick={() => fileInput.current?.click()}><Upload size={14}/>Import</button></div></div>
         <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={importChats}/>
