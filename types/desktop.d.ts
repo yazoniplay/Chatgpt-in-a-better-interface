@@ -13,6 +13,7 @@ declare global {
       getState(): Promise<{ session: BetterDesktopSession; models: BetterDesktopModel[] }>;
       signIn(): Promise<{ session: BetterDesktopSession; models: BetterDesktopModel[] }>;
       disconnect(): Promise<{ session: BetterDesktopSession; models: BetterDesktopModel[] }>;
+      enablePlanUsage(): Promise<{ session: BetterDesktopSession; models: BetterDesktopModel[] }>;
       send(payload: { model: string; messages: { role: "user" | "assistant"; content: string }[] }): Promise<{ text: string }>;
       openUsage(): Promise<void>;
       onSession(callback: (session: BetterDesktopSession) => void): () => void;
