@@ -33,7 +33,8 @@ const suggestions: { icon: IconComponent; title: string; desc: string }[] = [
 ];
 
 export default function Home() {
-  const [chats, setChats] = useState<Chat[]>([]);\n  const [hydrated, setHydrated] = useState(false);
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const [activeId, setActiveId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [model, setModel] = useState("gpt-4.1-mini");
